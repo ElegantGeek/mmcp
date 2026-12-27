@@ -1,8 +1,8 @@
 ---
 name: mmcp
-description: "V3.6.1 · 手机 MT 管理器 MCP（mt_* 工具）执行规范（配套薄 CLI `mmcp`：probe / tools / schema / search）：接入判定、连接配置落盘（连上后把 MCP 地址与 token 存入 MMCP 专属配置 ~/.config/mmcp/conn.json，下次直连）、链路探活、Android 应用/APK 反编译准备（识别到反编译需求：先连 MCP 取当前 MCP 操作目录 → 提取目标安装包放进该目录 → 打开反编译分析）、文件访问策略与目标确认、能力边界选路（小改走 MCP 打包 / 大改外部编译写回 / 纯文件读写 ZIP 加解密）、写前确认、产物回写手机本地、选路避坑与参数分页规则。触发词：MT管理器、MMCP、MT MCP、用 MT MCP 改手机上的 APK、分析/修改 APK、Smali/资源/so、重新打包签名、手机 ZIP、反编译、APK 反编译、安卓应用反编译、安卓软件反编译、反编译安装包、逆向分析、mt_file、mt_zip、mt_crypto、加解密。仅当任务要操作手机 MT 管理器的 APK MCP（mt_* 工具）才用；云主机或电脑本地文件、云端文件、与手机 MT MCP 无关的任务不用它。"
+description: "V3.7.0 · 手机 MT 管理器 MCP（mt_* 工具）执行规范（配套薄 CLI `mmcp`：probe / tools / schema / search）：接入判定、连接配置落盘（连上后把 MCP 地址与 token 存入 MMCP 专属配置 ~/.config/mmcp/conn.json，下次直连）、链路探活、Android 应用/APK 反编译准备（识别到反编译需求：先连 MCP 取当前 MCP 操作目录 → 提取目标安装包放进该目录 → 打开反编译分析）、文件访问策略与目标确认、能力边界选路（小改走 MCP 打包 / 大改外部编译写回 / 纯文件读写 ZIP 加解密）、写前确认、产物回写手机本地、选路避坑与参数分页规则。触发词：MT管理器、MMCP、MT MCP、用 MT MCP 改手机上的 APK、分析/修改 APK、Smali/资源/so、重新打包签名、手机 ZIP、mt_file、mt_zip、mt_crypto、加解密。仅当任务要操作手机 MT 管理器的 APK MCP（mt_* 工具）才用；云主机或电脑本地文件、云端文件、与手机 MT MCP 无关的任务不用它。"
 metadata:
-  version: "3.6.1"
+  version: "3.7.0"
   category: "workflow"
   tags: "mt-manager, mcp, android, apk, smali, zip"
   owner: "ElegantGeek"
