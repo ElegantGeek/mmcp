@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+"""mmcp — 手机 MT 管理器 MCP 薄 CLI：探活 / 工具缓存 / schema 查询 / 搜索。
+只做程序化动作；选路、改 APK、写前确认归 skill（AI）。
+退出码：0 成功 · 1 无配置/用法错/找不到 · 2 401/403 token 失效 · 3 超时/拒连/服务异常
+"""
+import argparse
+import json
+import os
+import socket
+import sys
+import time
+import urllib.error
+import urllib.request
+
+VERSION = "1.0.0"
+PROTO = "2025-03-26"
+CFG_DIR = os.path.join(os.path.expanduser("~"), ".config", "mmcp")
+CONN = os.path.join(CFG_DIR, "conn.json")
+CACHE = os.path.join(CFG_DIR, "tools-cache.json")
+TIMEOUT = 15
+
+
+class CliError(Exception):
+    def __init__(self, code, status, detail=""):
+        super().__init__(detail)
+        self.code = code
+        self.status = status
+        self.detail = detail
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        sys.stderr.write(f"mmcp: {message}\n")
+        raise SystemExit(1)
+
+
+def die(err, as_json=False):
+    if as_json:
+        print(json.dumps({"status": err.status, "error": err.detail}, ensure_ascii=False))
+    else:
+        sys.stderr.write(f"mmcp: {err.status}" + (f": {err.detail}" if err.detail else "") + "\n")
+    raise SystemExit(err.code)
+
+
+def ensure_dir():
+    os.makedirs(CFG_DIR, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(CFG_DIR, 0o700)
+    except OSError:
+        pass
+
+
+def write_private(path, data):
+    ensure_dir()
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+    os.chmod(path, 0o600)
+
+
+def load_conn():
+    try:
+        with open(CONN, encoding="utf-8") as f:
+            d = json.load(f)
+        url, token = d.get("url"), d.get("token")
+        if isinstance(url, str) and url and isinstance(token, str) and token:
+            return url, token
+    except Exception:
+        pass
+    return None
+
+
+def save_conn(url, token):
+    write_private(CONN, {"url": url, "token": token})
+
+
+def post_json(url, token, payload, session_id=None):
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(url, data=data, method="POST")
+    req.add_header("Content-Type", "application/json")
+    req.add_header("Accept", "application/json, text/event-stream")
+    req.add_header("Authorization", "Bearer " + token)
+    if session_id:
+        req.add_header("Mcp-Session-Id", session_id)
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            sid = r.headers.get("Mcp-Session-Id") or r.headers.get("mcp-session-id")
+            ctype = (r.headers.get("Content-Type") or "").lower()
+            return r.status, sid, ctype, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        try:
+            body = e.read().decode("utf-8", "replace")
+        except Exception:
+            body = ""
+        sid = e.headers.get("Mcp-Session-Id") if e.headers else None
+        ctype = (e.headers.get("Content-Type") or "").lower() if e.headers else ""
+        return e.code, sid, ctype, body
+    except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError, OSError) as e:
+        raise CliError(3, "unreachable", str(e))
+
+
+def parse_rpc(ctype, body, rid):
+    msgs = []
+    if "text/event-stream" in ctype or body.lstrip().startswith(("event:", "data:", ":")):
+        buf = []
+        for line in body.splitlines():
+            if line.startswith("data:"):
+                buf.append(line[5:].lstrip())
+            elif line.strip() == "" and buf:
+                try:
+                    msgs.append(json.loads("\n".join(buf)))
+                except Exception:
+                    pass
+                buf = []
+        if buf:
+            try:
+                msgs.append(json.loads("\n".join(buf)))
+            except Exception:
+                pass
+    else:
+        try:
+            obj = json.loads(body)
+            msgs = obj if isinstance(obj, list) else [obj]
+        except Exception:
+            pass
+    for m in msgs:
+        if isinstance(m, dict) and m.get("id") == rid and ("result" in m or "error" in m):
+            return m
+    for m in msgs:
+        if isinstance(m, dict) and ("result" in m or "error" in m):
+            return m
+    return None
+
+
+def handshake(url, token):
+    payload = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": PROTO,
+            "capabilities": {},
+            "clientInfo": {"name": "mmcp-cli", "version": VERSION},
+        },
+    }
+    status, sid, ctype, body = post_json(url, token, payload)
+    if status in (401, 403):
+        raise CliError(2, "unauthorized")
+    if status != 200:
+        raise CliError(3, "unreachable", f"HTTP {status}")
+    res = parse_rpc(ctype, body, 1)
+    if res is None or "error" in res:
+        raise CliError(3, "unreachable", "initialize 响应无效")
+    return sid
+
+
+def require_conn():
+    conn = load_conn()
+    if not conn:
+        raise CliError(1, "no_config")
+    return conn
+
+
+def fetch_tools(url, token):
+    sid = handshake(url, token)
+    tools, cursor, rid = [], None, 2
+    while True:
+        params = {} if not cursor else {"cursor": cursor}
+        payload = {"jsonrpc": "2.0", "id": rid, "method": "tools/list", "params": params}
+        status, nsid, ctype, body = post_json(url, token, payload, session_id=sid)
+        if status in (401, 403):
+            raise CliError(2, "unauthorized")
+        if status != 200:
+            raise CliError(3, "unreachable", f"HTTP {status}")
+        res = parse_rpc(ctype, body, rid)
+        if res is None or "error" in res:
+            raise CliError(1, "bad_response", "tools/list 失败")
+        result = res.get("result") or {}
+        tools.extend(result.get("tools") or [])
+        cursor = result.get("nextCursor")
+        rid += 1
+        if not cursor:
+            break
+    write_private(
+        CACHE,
+        {"fetched_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "tools": tools},
+    )
+    return tools
+
+
+def get_tools(refresh=False):
+    if not refresh:
+        try:
+            with open(CACHE, encoding="utf-8") as f:
+                d = json.load(f)
+            if isinstance(d.get("tools"), list):
+                return d["tools"]
+        except Exception:
+            pass
+    url, token = require_conn()
+    return fetch_tools(url, token)
+
+
+def cmd_probe(args):
+    conn = load_conn()
+    if args.url or args.token:
+        if not (args.url and args.token):
+            raise CliError(1, "usage", "--url 与 --token 需同时给出")
+        url, token = args.url, args.token
+    elif conn:
+        url, token = conn
+    else:
+        raise CliError(1, "no_config")
+    handshake(url, token)
+    save_conn(url, token)
+    if args.json:
+        print(json.dumps({"status": "ok", "url": url}, ensure_ascii=False))
+    else:
+        print("ok")
+
+
+def cmd_tools(args):
+    tools = get_tools(refresh=args.refresh)
+    names = [t.get("name") for t in tools if isinstance(t, dict) and t.get("name")]
+    if args.json:
+        print(json.dumps({"count": len(names), "tools": names}, ensure_ascii=False))
+    else:
+        for n in names:
+            print(n)
+
+
+def cmd_schema(args):
+    tools = get_tools()
+    for t in tools:
+        if isinstance(t, dict) and t.get("name") == args.tool:
+            print(json.dumps(t, ensure_ascii=False, indent=2))
+            return
+    raise CliError(1, "not_found", args.tool)
+
+
+def cmd_search(args):
+    tools = get_tools()
+    kw = args.keyword.lower()
+    hits = []
+    for t in tools:
+        if not isinstance(t, dict) or not t.get("name"):
+            continue
+        desc = t.get("description") or ""
+        if kw in t["name"].lower() or kw in desc.lower():
+            hits.append(t)
+    if args.json:
+        out = []
+        for t in hits:
+            first = (t.get("description") or "").strip().splitlines()
+            out.append({"name": t["name"], "description": first[0][:160] if first else ""})
+        print(json.dumps(out, ensure_ascii=False))
+    else:
+        for t in hits:
+            print(t["name"])
+
+
+def cmd_call(args):
+    url, token = require_conn()
+    try:
+        arguments = json.loads(args.arguments) if args.arguments else {}
+    except json.JSONDecodeError as e:
+        raise CliError(1, "usage", f"arguments 不是合法 JSON: {e}")
+    if not isinstance(arguments, dict):
+        raise CliError(1, "usage", "arguments 须为 JSON 对象")
+    sid = handshake(url, token)
+    payload = {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+               "params": {"name": args.tool, "arguments": arguments}}
+    status, _, ctype, body = post_json(url, token, payload, session_id=sid)
+    if status in (401, 403):
+        raise CliError(2, "unauthorized")
+    if status != 200:
+        raise CliError(3, "unreachable", f"HTTP {status}")
+    res = parse_rpc(ctype, body, 2)
+    if res is None or "error" in res:
+        raise CliError(1, "bad_response", "tools/call 失败")
+    print(json.dumps(res.get("result"), ensure_ascii=False, indent=2))
+
+
+def build_parser():
+    p = Parser(prog="mmcp", description="手机 MT 管理器 MCP 薄 CLI（探活 / 工具缓存 / schema / 搜索）")
+    p.add_argument("--version", action="version", version=f"mmcp {VERSION}")
+    sub = p.add_subparsers(dest="cmd", required=True, parser_class=Parser)
+
+    sp = sub.add_parser("probe", help="initialize 探活；200 后把地址+token 写入 C")
+    sp.add_argument("--url")
+    sp.add_argument("--token")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(func=cmd_probe)
+
+    st = sub.add_parser("tools", help="拉取/读取 tools/list 缓存，只输出工具名")
+    st.add_argument("--refresh", action="store_true")
+    st.add_argument("--json", action="store_true")
+    st.set_defaults(func=cmd_tools)
+
+    ss = sub.add_parser("schema", help="从缓存取单个工具的 JSON schema")
+    ss.add_argument("tool")
+    ss.add_argument("--json", action="store_true")
+    ss.set_defaults(func=cmd_schema)
+
+    sf = sub.add_parser("search", help="在缓存工具名+描述里做子串搜索")
+    sf.add_argument("keyword")
+    sf.add_argument("--json", action="store_true")
+    sf.set_defaults(func=cmd_search)
+
+    sc = sub.add_parser("call", help="（可选）薄 tools/call 客户端，参数原样透传")
+    sc.add_argument("tool")
+    sc.add_argument("arguments", nargs="?", default="{}")
+    sc.set_defaults(func=cmd_call)
+    return p
+
+
+def main():
+    args = build_parser().parse_args()
+    try:
+        args.func(args)
+    except CliError as e:
+        die(e, as_json=getattr(args, "json", False))
+
+
+if __name__ == "__main__":
+    main()

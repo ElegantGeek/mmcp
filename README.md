@@ -23,12 +23,25 @@
 由 Agent 按触发词自动加载；命中后按其流程调用手机 MT 管理器 MCP
 
 # 测试 / 校验
-egs-lint SKILL.md（EGS V4.0.0 机械检查硬项全 PASS）
+egs-lint SKILL.md（egs-lint / EGS V4.1.0 机械检查硬项全 PASS）
 ```
 
 ## 使用
 在对话中让 Agent 用手机 MT 管理器 MCP 操作手机文件或 APK（如“用 MT MCP 看一下这个 APK 的签名”“帮我把这个 smali 改了重新打包”）；跨会话复用时直接读 ~/.config/mmcp/conn.json 连接。
 
+## CLI（`cli/mmcp`）
+
+薄 CLI，只做程序化动作（探活 / 工具缓存 / schema 查询 / 搜索），选路、改 APK、写前确认仍归 skill（AI）。
+Python 3 单文件、仅标准库；安装：`install -m 755 cli/mmcp ~/.local/bin/mmcp`。
+
+```bash
+mmcp probe [--json] [--url URL --token TOKEN]   # initialize 探活；exit 0 ok / 1 无配置 / 2 token 失效 / 3 超时拒连；200 后把地址+token 写入 ~/.config/mmcp/conn.json（0600）
+mmcp tools [--refresh] [--json]                 # 拉取/读 tools/list 缓存（~/.config/mmcp/tools-cache.json），只输出工具名
+mmcp schema <tool-name> [--json]                # 只输出该工具 JSON schema；找不到 exit 1
+mmcp search <keyword> [--json]                  # 在缓存工具名+描述里子串搜索，只输出命中工具名
+mmcp call <tool> '<json>'                       # （可选）薄 tools/call，参数原样透传
+```
+
 ## 版本与发布
-- 当前版本：3.4.0
+- 当前版本：3.5.0
 - 产物 / 下载：GitHub Releases：https://github.com/ElegantGeek/mmcp/releases
