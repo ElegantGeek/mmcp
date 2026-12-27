@@ -4,6 +4,7 @@
 ## 功能
 - 接入判定与链路探活：initialize 200 才算接通
 - 连接配置落盘复用：连上后把 MCP 地址与 token 存入 MMCP 专属配置 ~/.config/mmcp/conn.json（0600），下次直连
+- Android 应用/APK 反编译准备：识别到反编译需求 → 先连 MCP 取当前 MCP 操作目录（不硬编码）→ 提取目标安装包放进该目录 → 打开反编译分析
 - 文件访问策略与目标确认、能力边界选路（小改走 MCP 打包 / 大改外部编译写回 / 纯文件读写 ZIP 加解密）
 - 写前确认、产物回写手机本地、选路避坑与参数分页规则
 
@@ -43,5 +44,5 @@ mmcp call <tool> '<json>'                       # （可选）薄 tools/call，�
 ```
 
 ## 版本与发布
-- 当前版本：3.5.1
+- 当前版本：3.6.0
 - 产物 / 下载：GitHub Releases：https://github.com/ElegantGeek/mmcp/releases
