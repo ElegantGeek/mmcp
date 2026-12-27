@@ -23,12 +23,12 @@
 由 Agent 按触发词自动加载；命中后按其流程调用手机 MT 管理器 MCP
 
 # 测试 / 校验
-egs-lint SKILL.md（EGS V3.7.2 机械检查硬项全 PASS）
+egs-lint SKILL.md（EGS V4.0.0 机械检查硬项全 PASS）
 ```
 
 ## 使用
 在对话中让 Agent 用手机 MT 管理器 MCP 操作手机文件或 APK（如“用 MT MCP 看一下这个 APK 的签名”“帮我把这个 smali 改了重新打包”）；跨会话复用时直接读 ~/.config/mmcp/conn.json 连接。
 
 ## 版本与发布
-- 当前版本：3.3.0
+- 当前版本：3.4.0
 - 产物 / 下载：GitHub Releases：https://github.com/ElegantGeek/mmcp/releases
