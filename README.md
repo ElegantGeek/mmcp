@@ -10,7 +10,7 @@
 
 ## 技术栈 / 目录
 - 技术栈：Markdown、Agent Skill、MCP (JSON-RPC 2025-03-26)
-- 关键目录：SKILL.md
+- 关键目录：`SKILL.md`、`cli/mmcp`
 
 ## 构建与运行
 ```bash
@@ -28,7 +28,7 @@ egs-lint SKILL.md（egs-lint / EGS V4.1.1 机械检查硬项全 PASS）
 ```
 
 ## 使用
-在对话中让 Agent 用手机 MT 管理器 MCP 操作手机文件或 APK（如“用 MT MCP 看一下这个 APK 的签名”“帮我把这个 smali 改了重新打包”）；跨会话复用时直接读 ~/.config/mmcp/conn.json 连接。
+在对话中让 Agent 用手机 MT 管理器 MCP 操作手机文件或 APK（如“用 MT MCP 看一下这个 APK 的签名”“帮我把这个 smali 改了重新打包”“帮我反编译这个安卓 App”）；跨会话复用时直接读 ~/.config/mmcp/conn.json 连接。
 
 ## CLI（`cli/mmcp`）
 
@@ -44,5 +44,5 @@ mmcp call <tool> '<json>'                       # （可选）薄 tools/call，�
 ```
 
 ## 版本与发布
-- 当前版本：3.6.0
+- 当前版本：3.6.1
 - 产物 / 下载：GitHub Releases：https://github.com/ElegantGeek/mmcp/releases
