@@ -1,8 +1,8 @@
 ---
 name: mmcp
-description: "V3.5.0 · 手机 MT 管理器 MCP（mt_* 工具）执行规范（配套薄 CLI `mmcp`：probe / tools / schema / search）：接入判定、连接配置落盘（连上后把 MCP 地址与 token 存入 MMCP 专属配置 ~/.config/mmcp/conn.json，下次直连）、链路探活、文件访问策略与目标确认、能力边界选路（小改走 MCP 打包 / 大改外部编译写回 / 纯文件读写 ZIP 加解密）、写前确认、产物回写手机本地、选路避坑与参数分页规则。触发词：MT管理器、MMCP、MT MCP、用 MT MCP 改手机上的 APK、分析/修改 APK、Smali/资源/so、重新打包签名、手机 ZIP、mt_file、mt_zip、mt_crypto、加解密。仅当任务要操作手机 MT 管理器的 APK MCP（mt_* 工具）才用；云主机或电脑本地文件、云端文件、与手机 MT MCP 无关的任务不用它。"
+description: "V3.5.1 · 手机 MT 管理器 MCP（mt_* 工具）执行规范（配套薄 CLI `mmcp`：probe / tools / schema / search）：接入判定、连接配置落盘（连上后把 MCP 地址与 token 存入 MMCP 专属配置 ~/.config/mmcp/conn.json，下次直连）、链路探活、文件访问策略与目标确认、能力边界选路（小改走 MCP 打包 / 大改外部编译写回 / 纯文件读写 ZIP 加解密）、写前确认、产物回写手机本地、选路避坑与参数分页规则。触发词：MT管理器、MMCP、MT MCP、用 MT MCP 改手机上的 APK、分析/修改 APK、Smali/资源/so、重新打包签名、手机 ZIP、mt_file、mt_zip、mt_crypto、加解密。仅当任务要操作手机 MT 管理器的 APK MCP（mt_* 工具）才用；云主机或电脑本地文件、云端文件、与手机 MT MCP 无关的任务不用它。"
 metadata:
-  version: "3.5.0"
+  version: "3.5.1"
   category: "workflow"
   tags: "mt-manager, mcp, android, apk, smali, zip"
   owner: "ElegantGeek"
@@ -12,7 +12,7 @@ metadata:
 
 只管手机 MT 管理器 MCP（`mt_*` 工具）怎么连、怎么选、怎么改、产物怎么回手机；组网/隧道归 EasyTier Mesh skill，MT 服务开没开归用户。
 
-实况：MT 2.26.12 / MT MCP 0.2.0，89 个 `mt_*` 工具；`tools/list` 约 88 万字符，别整份读——用配套薄 CLI `mmcp`（`cli/mmcp`，Python3 单文件，需在 PATH）的 `probe` / `tools` / `schema <工具>` / `search <词>`（/可选 `call <工具> '<json>'`），或看返回的 `nextActions`。`[未实测]` = 照 schema 整理、未跑通，用前查实时 schema。
+实况：MT 2.26.12 / MT MCP 0.2.0，89 个 `mt_*` 工具；`tools/list` 约 88 万字符，别整份读——用配套 CLI `mmcp`（仓库 `cli/mmcp`，Python3 单文件，装到 PATH）：`probe` / `tools [--refresh]` / `schema <工具>` / `search <词>`（可选 `call <工具> '<json>'`），退出码 0 成功 / 1 无配置或找不到 / 2 token 失效 / 3 超时拒连；也可看返回的 `nextActions`。`[未实测]` = 照 schema 整理、未跑通，用前查实时 schema。
 
 ## 键
 
@@ -23,7 +23,7 @@ metadata:
 ## 流程
 
 1. **准入**：任务涉及手机 MT MCP（有 `mt_*` 工具，或用户给出 MCP 地址/token，或 `C` 已有配置）→ 第 2 步；都没有 → 直说 MMCP 未接入并停。出口：判定明确。
-2. **探活**：跑 `mmcp probe`（无 CLI 时按同样判据裸 POST `initialize`，JSON-RPC `2025-03-26`，200 后写 `C` 0600）→ exit 0 进第 3 步；1 无配置 → 向用户要 MT 页面 MCP 地址 + token，`mmcp probe --url <URL> --token <TOKEN>` 成功后自动写 `C`；2（401/403）→ 向用户要当前 token 重试；3（超时/拒连）→ 说清链路不通或 MT 服务没开，保留产物等恢复，不重试不伪造成功。出口：initialize 200 且 `C` 可用。
+2. **探活**：跑 `mmcp probe` → exit 0 进第 3 步；1 无配置 → 向用户要 MT 页面 MCP 地址 + token，`mmcp probe --url <URL> --token <TOKEN>` 成功即进第 3 步；2（401/403）→ 向用户要当前 token 重试，成功即进第 3 步；3（超时/拒连）→ 说清链路不通或 MT 服务没开，保留产物等恢复，不重试不伪造成功。无 CLI 时按同判据裸 POST `initialize`（JSON-RPC `2025-03-26`），200 后写 `C`（0600）。出口：initialize 200 且 `C` 可用。
 3. **策略与目标**：访问策略被拒 → 请用户在 MT「设置 → 文件」加规则后停；APK 目标优先「当前 APK」（需用户在 MT 停留 APK 信息框），否则给 `H` 内相对路径或已安装应用名。出口：目标已定。
 4. **判边界**：改现成 dex/资源/AXML/so 小范围 → 第 5 步；要编译 Java/Kotlin 源码、新增类、整页界面重写 → 第 6 步；纯手机文件读写/ZIP/加解密 → `mt_file_*`/`mt_zip_*`/`mt_crypto_*` 直接做。**MCP 没有编译器**，别硬写 smali 模拟大改。出口：路线已定。
 5. **小改打包**（未完整实测）：在临时工作区打开 APK、建编辑会话改；改动先出 diff 并过检查，用户同意再打包（签名按用户要求）；产物落手机并回读核对；临时工作区用完即删。出口：产物落手机且已核对。
@@ -41,5 +41,5 @@ metadata:
 - **写前确认**：改文件/APK 前说明改什么、是否备份，用户同意再写；`mt_apk_build`、`mt_apk_install`、`mt_file_delete*`、`mt_zip_update`、批量替换必须先同意；回复分清 已确认 / 推测 / 没查完。
 - **写是原地覆盖、删除不进回收站**：读→拿 `targetVersion`→写→读回验证；`overwrite` 先 `false`；`mt_file_delete` 先 `mt_file_stat`；批量替换先 `mode:"preview"` 再 `"apply"`，失败即停逐项核对。
 - **会话**：只动编辑会话，源 APK 不变。
-- **连接配置**：连上即把地址 + token 写入 `C`（0600），下次直接用；token 只存 `C`，不写进文档或回复正文；用户说别落盘就只本次用。
+- **连接配置**：token 只存 `C`，不写进文档或回复正文；用户说别落盘就只本次用。
 - **测试本 skill 自身开子代理**跑探测/试 build，只带结论回主上下文。

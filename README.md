@@ -23,7 +23,7 @@
 由 Agent 按触发词自动加载；命中后按其流程调用手机 MT 管理器 MCP
 
 # 测试 / 校验
-egs-lint SKILL.md（egs-lint / EGS V4.1.0 机械检查硬项全 PASS）
+egs-lint SKILL.md（egs-lint / EGS V4.1.1 机械检查硬项全 PASS）
 ```
 
 ## 使用
@@ -43,5 +43,5 @@ mmcp call <tool> '<json>'                       # （可选）薄 tools/call，�
 ```
 
 ## 版本与发布
-- 当前版本：3.5.0
+- 当前版本：3.5.1
 - 产物 / 下载：GitHub Releases：https://github.com/ElegantGeek/mmcp/releases
